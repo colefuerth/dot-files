@@ -5,10 +5,11 @@ services:
   mc:
     container_name: minecraft
     image: itzg/minecraft-server:latest
+    # Docker opens published ports itself, past the NixOS firewall
     ports:
       - 25565:25565
-      - 25575:25575
-      - 19132:19132/udp
+      - 127.0.0.1:25575:25575 # RCON: this box only
+      - 19132:19132/udp # Geyser (Bedrock)
     environment:
       EULA: "TRUE"
       TYPE: "FABRIC"

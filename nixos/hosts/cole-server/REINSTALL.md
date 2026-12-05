@@ -63,13 +63,16 @@ Delete this section once these are done.
 Minecraft, when wanted:
 
 ```sh
-B=$(sudo sh -c 'ls -d /HDD/ubuntu-backup-*/root' | tail -1)
-sudo mv "$B/docker/minecraft" /HDD/docker/minecraft   # cole-owned, same disk: instant
+sudo mv /HDD/ubuntu-backup-2026-11-11/root/docker/minecraft /HDD/docker/   # same disk: instant
 cd /HDD/docker/minecraft
 cp ~/dot-files/docker/minecraft/docker-compose.yml .   # pins VERSION 26.2
-printf 'RCON_PASSWORD=%s\n' "$(sed -n 's/^rcon.password=//p' server/server.properties)" > .env
+echo "RCON_PASSWORD=$(openssl rand -hex 16)" > .env    # new one: the old one leaked
 docker compose up -d
 ```
+
+Docker opens 25565/tcp and 19132/udp itself, so they need no NixOS firewall
+entry. From outside, the router forwards 25565/tcp (and 19132/udp for Bedrock
+players) to `192.168.69.5`.
 
 The `win10-node` VM, if wanted (plain `virsh` talks to `qemu:///system`, as on
 Ubuntu):

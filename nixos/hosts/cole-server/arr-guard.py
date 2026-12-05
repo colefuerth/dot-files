@@ -63,8 +63,9 @@ def problems(app, base):
     bad = [msg for msg, failed in checks.items() if failed]
     bad += [f"quality profile {p['name']} allows upgrades" for p in api(base, "/qualityprofile") if p["upgradeAllowed"]]
     bad += [f"download client {c['name']} removes completed torrents" for c in api(base, "/downloadclient") if c["removeCompletedDownloads"]]
-    # seedRatio, seedTime, seasonPackSeedTime: what Prowlarr's Full Sync copies from its indexers
-    bad += [f"indexer {i['name']} stops seeding ({f['name']})" for i in api(base, "/indexer") for f in i["fields"] if f["name"].startswith("seedCriteria.") and f.get("value") is not None]  # 0 stops at once
+    # seedRatio, seedTime, seasonPackSeedTime: what Prowlarr's Full Sync copies from its indexers.
+    # Selects are skipped: Sonarr 5's seasonPackSeedGoal dropdown always has a value and limits nothing.
+    bad += [f"indexer {i['name']} stops seeding ({f['name']})" for i in api(base, "/indexer") for f in i["fields"] if f["name"].startswith("seedCriteria.") and f.get("type") != "select" and f.get("value") is not None]  # 0 stops at once
     bad += [f"import list {x['name']}" for x in api(base, "/importlist")]
     if base == RADARR:
         bad += [f"collection {c['title']} monitored (adds its movies)" for c in api(base, "/collection") if c["monitored"]]
