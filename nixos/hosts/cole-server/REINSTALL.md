@@ -35,7 +35,8 @@ error, `sudo install-cole-server` reruns it. What it does, step by step, is
 
 ## First boot
 
-Restore the home dir without touching what home-manager just put there:
+Restore the home dir (and the Minecraft world in `~/minecraft`) without
+touching what home-manager just put there:
 `sudo restic-state restore latest --include /home/cole --overwrite never --target /`.
 Every other piece of state is already on `/HDD`.
 
@@ -60,11 +61,13 @@ Delete this section once these are done.
   Plex leftovers (`/HDD/docker/mediaserver/provision/plex`,
   `/HDD/docker/archive`).
 
-Minecraft, when wanted:
+Minecraft, when wanted. It goes in `~/minecraft`, on the SSD (see the compose
+file):
 
 ```sh
-sudo mv /HDD/ubuntu-backup-2026-11-11/root/docker/minecraft /HDD/docker/   # same disk: instant
-cd /HDD/docker/minecraft
+sudo cp -a /HDD/ubuntu-backup-2026-11-11/root/docker/minecraft ~/   # backup stays as the fallback
+sudo chown -R cole: ~/minecraft
+cd ~/minecraft
 cp ~/dot-files/docker/minecraft/docker-compose.yml .   # pins VERSION 26.2
 echo "RCON_PASSWORD=$(openssl rand -hex 16)" > .env    # new one: the old one leaked
 docker compose up -d

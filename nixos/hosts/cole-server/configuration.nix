@@ -767,13 +767,6 @@ in
     };
   };
 
-  # minecraft (docker/minecraft in this repo) bind-mounts /HDD/docker/minecraft;
-  # don't let dockerd bring containers up before the data disks are mounted
-  systemd.services.docker.unitConfig.RequiresMountsFor = [
-    "/HDD"
-    "/HDD4TB"
-  ];
-
   networking.firewall.allowedTCPPorts = [
     80
     443
@@ -885,7 +878,9 @@ in
           Persistent = true;
         };
       };
-      # Off-site: state + everything irreplaceable -> personal Google Drive.
+      # Off-site: the services' state, minus the home dir -> personal Google Drive
+      # (shares its 400 GB with Gmail and Photos). Archive, Pictures and the like
+      # are already on Drive by hand.
       # Same password as the local repos, so restic.pass must also live off this box.
       offsite = common // {
         repository = "rclone:gdrive:restic-cole-server";
@@ -895,12 +890,7 @@ in
         # rclone rewrites it when it refreshes the OAuth token
         rcloneConfigFile = "/HDD/secrets/rclone.conf";
         rcloneOptions.drive-stop-on-upload-limit = true; # 750 GiB/day cap: fail, retry tomorrow
-        paths = config.services.restic.backups.state.paths ++ [
-          "/HDD4TB/Archive"
-          "/HDD4TB/Pictures"
-          "/HDD4TB/phone backup 20250524"
-          "/HDD/Lecture Recordings"
-        ];
+        paths = lib.remove "/home/${username}" config.services.restic.backups.state.paths;
         inherit (config.services.restic.backups.state) exclude;
         # read back a fixed 1 GiB from Drive nightly, not a % that grows with the repo
         checkOpts = [ "--read-data-subset=1G" ];

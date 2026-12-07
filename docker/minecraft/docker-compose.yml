@@ -1,4 +1,6 @@
-# Lives at /HDD/docker/minecraft on cole-server (world in ./server). Run with a
+# Lives at ~/minecraft on cole-server (world in ./server): on the SSD, since a
+# world with players on is too much random I/O for the HDD, and under /home/cole,
+# so restic's state backup covers it and first boot restores it. Run with a
 # .env file next to this holding RCON_PASSWORD=<secret> (repo is public, so it
 # can't live here).
 services:
