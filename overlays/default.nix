@@ -3,10 +3,12 @@ let
   inherit (prev) lib;
 in
 (lib.composeManyExtensions [
+  (import ./bambu-studio inputs)
   (import ./btop)
   (import ./firefox.nix)
   (import ./flameshot inputs)
   (import ./fresh-editor)
+  (import ./gamescope)
   (import ./linux-wallpaperengine)
   (import ./okular)
   (import ./openrazer)

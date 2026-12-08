@@ -10,3 +10,9 @@ if command -v tlp-stat &> /dev/null; then
     alias tlpp='sudo tlp-stat -p'      # CPU/processor info
     alias tlpt='sudo tlp-stat -t'      # Temperatures
 fi
+
+# Second libvirt VM (Windows 11) driven by the same script. Never "recreate":
+# the script builds a Win10-shaped VM with no TPM or Secure Boot.
+if command -v win10-vm &> /dev/null; then
+    alias win11-vm="WIN10_VM_NAME=win11-vm WIN10_VM_VNC_PORT=5902 win10-vm"
+fi

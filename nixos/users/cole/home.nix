@@ -138,6 +138,12 @@
 
               # Ctrl+Enter to accept line (insert newline in multi-line mode)
               bindkey "^M" accept-line
+
+              # home-manager now skips starship on TERM=linux (the VT console); the
+              # prompt config is plain ASCII, so run it there ourselves.
+              if [[ "$TERM" == "linux" ]]; then
+                eval "$(${pkgs.starship}/bin/starship init zsh)"
+              fi
             '';
           in
           lib.mkMerge [

@@ -41,6 +41,7 @@ jobs:
           - configs
           - consolas-nf
           - f5
+          - genoffice
           - r2modman
           - shell
           - straftat-bepinex

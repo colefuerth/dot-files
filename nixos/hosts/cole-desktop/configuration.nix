@@ -240,9 +240,12 @@ in
   };
 
   # Base account (shell/groups/password) comes from common/user.nix; this host
-  # adds libvirtd group membership and its own package set.
+  # adds libvirtd/gamemode group membership and its own package set.
   users.users.${username} = {
-    extraGroups = [ "libvirtd" ];
+    extraGroups = [
+      "libvirtd"
+      "gamemode"
+    ];
     packages =
       (with pkgs; [
         act
@@ -250,6 +253,7 @@ in
         claude-code
         discord
         flameshot
+        freecad
         ghostty
         git-lfs
         google-chrome
@@ -259,6 +263,7 @@ in
         micro
         nssTools # certutil/pk12util for okular pdf signing certs
         opencode
+        (openscad-unstable.overrideAttrs { doCheck = false; })
         prismlauncher
         r2modman
         ristretto
@@ -266,11 +271,16 @@ in
         simple-scan
         slack
         slurp
+        solvespace
         spotify
         vlc
       ])
       ++ (with dotFilesPackages; [
+        bambu-studio
         bedrock-on-linux
+        build123d
+        genoffice
+        sketchup-wine
         tw3mm
         win10-vm
       ]);
@@ -282,7 +292,6 @@ in
     clang_22
     deskflow
     fastfetch
-    gamemode
     gamescope
     llvmPackages_22.libclang
     lm_sensors
@@ -534,6 +543,8 @@ in
   };
   hardware.nvidia-container-toolkit.enable = true; # restored — keeps container CDI GPU working
 
+  services.udev.packages = [ pkgs.keychron-udev-rules ];
+
   services.ollama = {
     enable = false;
     package = pkgs.ollama-cuda; # replaces the deprecated `acceleration = "cuda"`
@@ -567,6 +578,58 @@ in
       model = "/var/lib/odysseus/.cache/huggingface/hub/models--bartowski--DeepSeek-Coder-V2-Lite-Instruct-GGUF/snapshots/8f248fa2072348f77a8bc37754e470de1f61866e/DeepSeek-Coder-V2-Lite-Instruct-Q4_K_M.gguf";
       port = 8000;
       contextSize = 8192;
+    };
+  };
+
+  # llama.cpp router mode (borrowed from dschana's system-config): no `model`
+  # is set, so llama-server reads the presets below, downloads each GGUF from
+  # Hugging Face into /var/cache/llama-cpp on first request, and loads/unloads
+  # models on demand. OpenAI-compatible API at http://127.0.0.1:8181/v1 plus a
+  # web UI at http://127.0.0.1:8181. Quants are one step smaller than his so
+  # they fit the 5070 Ti's 16 GB.
+  services.llama-cpp = {
+    enable = true;
+    package = pkgs.llama-cpp.override { cudaSupport = true; };
+    settings = {
+      port = 8181;
+      models-preset = (pkgs.formats.ini { }).generate "models-preset.ini" {
+        "unsloth/Qwen3.8-27B-GGUF" = {
+          hf-repo = "unsloth/Qwen3.8-27B-GGUF";
+          hf-file = "Qwen3.8-27B-UD-IQ4_XS.gguf";
+          alias = "Qwen3.8-27B";
+          ctx-size = "32768";
+          temp = "1.0";
+          top-p = "0.95";
+          top-k = "20";
+          min-p = "0.0";
+          presence-penalty = "1.5";
+          repeat-penalty = "1.0";
+        };
+        "Jackrong/Qwopus3.6-27B-v2-MTP" = {
+          hf-repo = "Jackrong/Qwopus3.6-27B-v2-MTP-GGUF";
+          hf-file = "Qwopus3.6-27B-v2-MTP-Q3_K_M.gguf";
+          alias = "Qwopus3.6-27B-v2-MTP";
+          ctx-size = "32768";
+          temp = "0.6";
+          top-p = "0.95";
+          top-k = "20";
+          min-p = "0.0";
+          presence-penalty = "1.5";
+          repeat-penalty = "1.0";
+        };
+        "Jackrong/Qwopus3.5-9B-Coder-MTP" = {
+          hf-repo = "Jackrong/Qwopus3.5-9B-Coder-MTP-GGUF";
+          hf-file = "Qwopus3.5-9B-Coder-MTP-Q8_0.gguf";
+          alias = "Qwopus3.5-9B-Coder-MTP";
+          ctx-size = "81920";
+          temp = "1.0";
+          top-p = "0.95";
+          top-k = "20";
+          min-p = "0.0";
+          presence-penalty = "1.5";
+          repeat-penalty = "1.0";
+        };
+      };
     };
   };
 
@@ -679,10 +742,13 @@ in
     # guests down cleanly instead and leave them off until started by hand.
     onBoot = "ignore";
     onShutdown = "shutdown";
+    qemu.swtpm.enable = true;
   };
+  systemd.tmpfiles.rules = [ "d /var/lib/swtpm-localca 0750 tss tss -" ];
 
   programs = {
     firefox.enable = false;
+    gamemode.enable = true;
     gpu-screen-recorder = {
       enable = true;
       ui.enable = true; # For overlay
@@ -716,13 +782,10 @@ in
         obs-vkcapture
       ];
     };
-    # Wraps games in an isolated micro-compositor so they see one virtual
-    # display at a chosen resolution. Workaround for engines that crash on
-    # multi-monitor / ultrawide / Wayland setups.
-    # capSysNice is intentionally off — when set, gamescope tries to inherit
-    # cap_sys_nice into children, but Steam's pressure-vessel bwrap sandbox
-    # drops the cap, and gamescope bails with "failed to inherit capabilities".
-    gamescope.enable = true;
+    gamescope = {
+      enable = true;
+      enableWsi = true;
+    };
     virt-manager.enable = true;
   };
 }

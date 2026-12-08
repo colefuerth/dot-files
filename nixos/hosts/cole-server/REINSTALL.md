@@ -52,14 +52,10 @@ Delete this section once these are done.
   traffic: colef.club DNS is on Namecheap.
 - Router: remove the WireGuard forward (51820/udp), and 25565 if Minecraft
   stays off.
-- Delete the state of the dropped WireGuard, Handbrake and musicbot containers:
-  `sudo rm -rf /HDD/docker/{wireguard,handbrake,musicbot-git} /HDD/handbrake`
-  (`/HDD/handbrake` is empty; no torrent saves there).
 - After a few weeks of normal running, and once the Minecraft world and the
   VM below are restored or given up (they only exist in these backups):
-  `/HDD/ubuntu-backup-*`, `/HDD4TB/premigration-*`, `/HDD/tierA-*`, and the
-  Plex leftovers (`/HDD/docker/mediaserver/provision/plex`,
-  `/HDD/docker/archive`).
+  `/HDD/ubuntu-backup-*`, `/HDD4TB/premigration-*`, `/HDD/tierA-*`, and
+  `/HDD/docker/archive` (2024 copies of the old filebot and qBittorrent configs).
 
 Minecraft, when wanted. It goes in `~/minecraft`, on the SSD (see the compose
 file):

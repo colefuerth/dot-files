@@ -99,6 +99,7 @@
       uv
     ])
     ++ [
+      dotFilesPackages.build123d
       dotFilesPackages.f5
       dotFilesPackages.sudoplz
       dotFilesPackages.tour
@@ -197,12 +198,14 @@
       "deskflow"
       "discord"
       "firefox"
+      "freecad"
       "ghostty"
       "google-chrome"
       "hot"
       "linear"
       "localsend"
       "logi-options+"
+      "openscad@snapshot" # manifold backend, matches openscad-unstable on cole-desktop
       "orbstack"
       "private-internet-access"
       "unnaturalscrollwheels"

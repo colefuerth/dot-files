@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+# Dedicated 64-bit Wine prefix for SketchUp, so a broken install can't touch
+# any other prefix (delete $PREFIX to start over).
+#
+#   sketchup-wine init              create the prefix + baseline runtimes
+#   sketchup-wine install SETUP.exe run an installer inside it
+#   sketchup-wine run [FILE.skp]    launch whatever SketchUp version is installed
+#   sketchup-wine tricks VERB...    extra winetricks verbs (dotnet48, ...)
+#
+# SketchUp draws with OpenGL, which Wine hands straight to the NVIDIA driver,
+# so there's nothing GPU-specific to set up. Wayland is unset so Wine uses
+# XWayland (winex11); the native Wayland driver + NVIDIA OpenGL is the shakier
+# combination.
+
+export WINEPREFIX="${SKETCHUP_PREFIX:-$HOME/.local/share/sketchup-wine}"
+export WINEARCH=win64
+export WINEDEBUG="${WINEDEBUG:--all}"
+unset WAYLAND_DISPLAY
+
+case "${1:-}" in
+init)
+  wineboot -u
+  winetricks -q win10 corefonts vcrun2022
+  ;;
+install)
+  wine "${2:?usage: sketchup-wine install SETUP.exe}"
+  ;;
+run)
+  shift
+  exe=$(find "$WINEPREFIX/drive_c/Program Files" -ipath '*sketchup*/sketchup.exe' | sort | tail -1)
+  [[ -n "$exe" ]] || { echo "SketchUp isn't installed in $WINEPREFIX" >&2; exit 1; }
+  # SketchUp wants a Windows path for the file argument.
+  args=()
+  for f in "$@"; do args+=("$(winepath -w "$f")"); done
+  exec wine "$exe" "${args[@]}"
+  ;;
+tricks)
+  shift
+  winetricks -q "$@"
+  ;;
+*)
+  sed -n '8,11p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 1
+  ;;
+esac

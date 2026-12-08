@@ -64,6 +64,12 @@ rec {
   # Not in scriptPackages: only the hosts that run libvirtd install it.
   win10-vm = import ./packages/win10-vm.nix { inherit pkgs; };
 
+  # Wine prefix helper for SketchUp; only cole-desktop installs it.
+  sketchup-wine = import ./packages/sketchup-wine.nix { inherit pkgs; };
+
+  # Linux-only (OCP wheel libs); only cole-desktop installs it.
+  build123d = import ./packages/build123d.nix { inherit pkgs; };
+
   # Derivation containing all config files (/. rather than /* so dotfiles like
   # .clang-format are copied too)
   configs = pkgs.runCommand "dot-files-configs" { } ''
@@ -86,6 +92,8 @@ rec {
 
   bedrock-on-linux = import ./packages/bedrock-on-linux.nix { inherit pkgs; };
 
+  genoffice = import ./packages/genoffice.nix { inherit pkgs; };
+
   unity-doorstop = import ./packages/unity-doorstop.nix { inherit pkgs; };
 
   # Drops the Linux BepInEx files into an r2modman profile; the STRAFTAT pack on
@@ -107,11 +115,11 @@ rec {
 
   bambu-studio = pkgs.appimageTools.wrapType2 rec {
     pname = "bambu-studio";
-    version = "02.04.00.70";
+    version = "02.09.02.62";
 
     src = pkgs.fetchurl {
-      url = "https://github.com/bambulab/BambuStudio/releases/download/v${version}/Bambu_Studio_ubuntu-24.04_PR-8834.AppImage";
-      hash = "sha256-JrwH3MsE3y5GKx4Do3ZlCSAcRuJzEqFYRPb11/3x3r0=";
+      url = "https://github.com/bambulab/BambuStudio/releases/download/v${version}/BambuStudio_ubu24-v${version}-20261124164959.AppImage";
+      hash = "sha256-AanSUXnfZJXss9QCYoIysxoQz/H4mR8FKYg4Ot9oDuo=";
     };
 
     extraPkgs =
@@ -145,6 +153,10 @@ rec {
       "--setenv SSL_CERT_FILE ${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
       "--setenv CURL_CA_BUNDLE ${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
       "--setenv GIO_EXTRA_MODULES ${pkgs.glib-networking}/lib/gio/modules"
+      # WebKit's DMA-BUF renderer fails on NVIDIA ("Failed to create GBM buffer"),
+      # leaving the setup wizard/home page blank. Same as nixpkgs' bambu-studio.
+      "--setenv WEBKIT_DISABLE_DMABUF_RENDERER 1"
+      "--setenv WEBKIT_DISABLE_COMPOSITING_MODE 1"
     ];
 
     extraInstallCommands =
@@ -155,9 +167,11 @@ rec {
         # Install desktop file and icon
         install -m 444 -D ${extracted}/BambuStudio.desktop -t $out/share/applications
         substituteInPlace $out/share/applications/BambuStudio.desktop \
-          --replace-fail 'Exec=AppRun' 'Exec=${pname}'
+          --replace-fail 'Exec=AppRun' 'Exec=${pname}' \
+          --replace-fail 'Name=BambuStudio' 'Name=Bambu Studio'
+        # Must match the entry's Icon=BambuStudio
         install -m 444 -D ${extracted}/BambuStudio.png \
-          $out/share/pixmaps/bambu-studio.png
+          $out/share/pixmaps/BambuStudio.png
       '';
 
     meta = with pkgs.lib; {

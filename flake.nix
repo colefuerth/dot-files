@@ -3,6 +3,8 @@
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
+    bambu-studio.url = "github:bambulab/BambuStudio?ref=master";
+    bambu-studio.flake = false;
     brave-previews.url = "github:kcalvelli/brave-browser-previews";
     brave-previews.inputs.nixpkgs.follows = "nixpkgs";
     croft.url = "github:vitali87/croft?ref=main";
