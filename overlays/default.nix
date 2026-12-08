@@ -10,6 +10,7 @@ in
   (import ./fresh-editor)
   (import ./gamescope)
   (import ./linux-wallpaperengine)
+  (import ./lua-test-skips.nix)
   (import ./okular)
   (import ./openrazer)
   (import ./python-test-skips.nix)
