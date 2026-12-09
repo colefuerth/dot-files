@@ -113,6 +113,8 @@ in
           # No VISUAL: git/sudoedit prefer it over EDITOR, and `code` returns
           # before you finish without --wait (and has no window over SSH).
           environment.variables.EDITOR = lib.mkForce "fresh";
+          # `cargo install` targets; $HOME since it's /Users on darwin, /home on Linux.
+          environment.extraInit = ''export PATH="$HOME/.cargo/bin:$PATH"'';
           programs = {
             gnupg.agent = {
               enable = true;

@@ -7,6 +7,12 @@
   username,
   ...
 }:
+let
+  # GCP context-aware access needs ECP; `gcloud components install` is refused on nix.
+  gcloud = pkgs.google-cloud-sdk.withExtraComponents [
+    pkgs.google-cloud-sdk.components.enterprise-certificate-proxy
+  ];
+in
 {
   imports = [
     ../../common
@@ -86,7 +92,7 @@
       patchutils
       go_1_27
       gomodifytags
-      google-cloud-sdk
+      gcloud
       google-cloud-sql-proxy
       gopls
       gotest
@@ -115,7 +121,7 @@
         exec "$HOME/bin/dba-proxy" "$@"
       '')
       (pkgs.writeShellScriptBin "psql-prod" ''
-        token=$(${pkgs.google-cloud-sdk}/bin/gcloud sql generate-login-token --account=cole@anzenna.ai) || exit 1
+        token=$(${gcloud}/bin/gcloud sql generate-login-token --account=cole@anzenna.ai) || exit 1
         PGPASSWORD=$token exec ${pkgs.postgresql_18}/bin/psql \
           -h 127.0.0.1 -p 9471 -U cole@anzenna.ai -d anzenna "$@"
       '')
@@ -125,7 +131,7 @@
           anzenna-integrations:us-west1:anzenna-cloudsql-002 --auto-iam-authn "$@"
       '')
       (pkgs.writeShellScriptBin "psql-dev" ''
-        token=$(${pkgs.google-cloud-sdk}/bin/gcloud sql generate-login-token --account=cole@anzenna.ai) || exit 1
+        token=$(${gcloud}/bin/gcloud sql generate-login-token --account=cole@anzenna.ai) || exit 1
         PGPASSWORD=$token exec ${pkgs.postgresql_18}/bin/psql \
           -h 127.0.0.1 -p 9470 -U cole@anzenna.ai -d anzenna "$@"
       '')
@@ -191,17 +197,23 @@
     # macOS-specific apps that aren't available in nixpkgs or work better via Homebrew
     casks = [
       # gui apps
+      "antigravity"
+      "antigravity-cli"
+      "bambu-studio"
       "brave-browser"
       "claude-code@latest"
-      # "cursor"
-      # "cursor-cli"
       "deskflow"
+      # Formerly the "windsurf" cask.
+      "devin-desktop"
       "discord"
       "firefox"
       "freecad"
       "ghostty"
       "google-chrome"
+      # Formerly the "cursor" cask.
+      "grok-build-app"
       "hot"
+      "kiro"
       "linear"
       "localsend"
       "logi-options+"
