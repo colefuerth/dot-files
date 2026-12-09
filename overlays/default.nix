@@ -5,6 +5,7 @@ in
 (lib.composeManyExtensions [
   (import ./bambu-studio inputs)
   (import ./btop)
+  (import ./discord.nix)
   (import ./firefox.nix)
   (import ./flameshot inputs)
   (import ./fresh-editor)

@@ -747,6 +747,12 @@ in
   systemd.tmpfiles.rules = [ "d /var/lib/swtpm-localca 0750 tss tss -" ];
 
   programs = {
+    # Runs through SteamVR. Disconnect WiVRn first so openvrpaths points back
+    # at SteamVR. Headset client must match pkgs.alvr.version.
+    alvr = {
+      enable = true;
+      openFirewall = true;
+    };
     firefox.enable = false;
     gamemode.enable = true;
     gpu-screen-recorder = {
