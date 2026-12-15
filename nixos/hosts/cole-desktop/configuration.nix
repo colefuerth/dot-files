@@ -10,6 +10,50 @@
 let
   wallpaperIds = import ../../common/wallpaper-engine-ids.nix { };
 
+  # llama.cpp router presets (services.llama-cpp below). opencode's model list
+  # is generated from this too, so ids and context sizes stay in sync.
+  llamaPresets = {
+    # MoE: llama.cpp's default --fit keeps attention on the GPU and spills experts
+    # to RAM; the 10.7 GiB engram shard stays in RAM on its own. Don't set
+    # n-gpu-layers, n-cpu-moe or override-tensor: any of them turns --fit off.
+    "unsloth/Qwen4-35B-A3B-GGUF" = {
+      hf-repo = "unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS"; # tag form pulls both shards
+      alias = "Qwen4-35B-A3B";
+      ctx-size = "65536"; # must be set, or --fit shrinks context instead of offloading
+      no-mmproj = "true"; # text only; frees ~0.8 GiB VRAM
+      temp = "1.0";
+      top-p = "0.95";
+      top-k = "20";
+      min-p = "0.0";
+      presence-penalty = "0.0";
+      repeat-penalty = "1.0";
+    };
+    "Jackrong/Qwopus3.6-27B-v2-MTP" = {
+      hf-repo = "Jackrong/Qwopus3.6-27B-v2-MTP-GGUF";
+      hf-file = "Qwopus3.6-27B-v2-MTP-Q3_K_M.gguf";
+      alias = "Qwopus3.6-27B-v2-MTP";
+      ctx-size = "32768";
+      temp = "0.6";
+      top-p = "0.95";
+      top-k = "20";
+      min-p = "0.0";
+      presence-penalty = "1.5";
+      repeat-penalty = "1.0";
+    };
+    "Jackrong/Qwopus3.5-9B-Coder-MTP" = {
+      hf-repo = "Jackrong/Qwopus3.5-9B-Coder-MTP-GGUF";
+      hf-file = "Qwopus3.5-9B-Coder-MTP-Q8_0.gguf";
+      alias = "Qwopus3.5-9B-Coder-MTP";
+      ctx-size = "81920";
+      temp = "1.0";
+      top-p = "0.95";
+      top-k = "20";
+      min-p = "0.0";
+      presence-penalty = "1.5";
+      repeat-penalty = "1.0";
+    };
+  };
+
   # Switch the onboard ALC1220 to a duplex profile and select the line-in
   # port before starting the loopback. Without this, the analog input source
   # doesn't exist and pw-loopback silently falls back to the default source
@@ -103,6 +147,8 @@ in
     ../../common/tailscale.nix
     ../../common/user.nix
     ../../common/xone.nix
+    ./basalt.nix
+    ./eac.nix
     ./hardware-configuration.nix
     inputs.brave-previews.nixosModules.default
     "${inputs.nixos-hardware}/common/gpu/nvidia/blackwell/default.nix"
@@ -254,6 +300,7 @@ in
         discord
         flameshot
         freecad
+        freeciv
         ghostty
         git-lfs
         google-chrome
@@ -262,7 +309,6 @@ in
         libreoffice
         micro
         nssTools # certutil/pk12util for okular pdf signing certs
-        opencode
         (openscad-unstable.overrideAttrs { doCheck = false; })
         prismlauncher
         r2modman
@@ -291,6 +337,20 @@ in
     cameractrls
     clang_22
     deskflow
+    (epic-games-launcher.override {
+      extraPkgs =
+        pkgs: with pkgs; [
+          samba4 # ntlm_auth, netapi
+          unixODBC
+          cabextract
+          unzip
+          p7zip # winetricks
+          proton-ge-bin
+        ];
+      # To let the launcher decide whether to use WoW64, which then needs
+      # 32-bit libraries through `extraLibraries`:
+      # extraEnv.PROTON_USE_WOW64 = "0";
+    })
     fastfetch
     gamescope
     llvmPackages_22.libclang
@@ -536,7 +596,9 @@ in
 
   hardware.nvidia = {
     open = true;
-    package = config.boot.kernelPackages.nvidiaPackages.latest;
+    # mkDefault so eac.nix can swap it without evaluating `latest`, which the
+    # EAC kernel package set does not have.
+    package = lib.mkDefault config.boot.kernelPackages.nvidiaPackages.latest;
     modesetting.enable = true;
     nvidiaSettings = true;
     powerManagement.enable = true;
@@ -544,12 +606,6 @@ in
   hardware.nvidia-container-toolkit.enable = true; # restored — keeps container CDI GPU working
 
   services.udev.packages = [ pkgs.keychron-udev-rules ];
-
-  services.ollama = {
-    enable = false;
-    package = pkgs.ollama-cuda; # replaces the deprecated `acceleration = "cuda"`
-    host = "0.0.0.0"; # reachable from the Odysseus container via host.docker.internal
-  };
 
   # Let Docker containers reach host services (Ollama on 172.17.0.1:11434).
   # The firewall default-denies, and compose stacks land on dynamically-named
@@ -592,44 +648,8 @@ in
     package = pkgs.llama-cpp.override { cudaSupport = true; };
     settings = {
       port = 8181;
-      models-preset = (pkgs.formats.ini { }).generate "models-preset.ini" {
-        "unsloth/Qwen3.8-27B-GGUF" = {
-          hf-repo = "unsloth/Qwen3.8-27B-GGUF";
-          hf-file = "Qwen3.8-27B-UD-IQ4_XS.gguf";
-          alias = "Qwen3.8-27B";
-          ctx-size = "32768";
-          temp = "1.0";
-          top-p = "0.95";
-          top-k = "20";
-          min-p = "0.0";
-          presence-penalty = "1.5";
-          repeat-penalty = "1.0";
-        };
-        "Jackrong/Qwopus3.6-27B-v2-MTP" = {
-          hf-repo = "Jackrong/Qwopus3.6-27B-v2-MTP-GGUF";
-          hf-file = "Qwopus3.6-27B-v2-MTP-Q3_K_M.gguf";
-          alias = "Qwopus3.6-27B-v2-MTP";
-          ctx-size = "32768";
-          temp = "0.6";
-          top-p = "0.95";
-          top-k = "20";
-          min-p = "0.0";
-          presence-penalty = "1.5";
-          repeat-penalty = "1.0";
-        };
-        "Jackrong/Qwopus3.5-9B-Coder-MTP" = {
-          hf-repo = "Jackrong/Qwopus3.5-9B-Coder-MTP-GGUF";
-          hf-file = "Qwopus3.5-9B-Coder-MTP-Q8_0.gguf";
-          alias = "Qwopus3.5-9B-Coder-MTP";
-          ctx-size = "81920";
-          temp = "1.0";
-          top-p = "0.95";
-          top-k = "20";
-          min-p = "0.0";
-          presence-penalty = "1.5";
-          repeat-penalty = "1.0";
-        };
-      };
+      models-max = 1; # one 16 GB GPU: evict the loaded model before the next
+      models-preset = (pkgs.formats.ini { }).generate "models-preset.ini" llamaPresets;
     };
   };
 
@@ -678,6 +698,38 @@ in
     # Build on s instead of here (see nix.buildMachines), e.g.
     #   noms .#nixosConfigurations.cole-desktop.config.system.build.toplevel
     programs.zsh.shellAliases.noms = "nom build -j0 --builders @/etc/nix/machines";
+
+    # Claude Code-style TUI for the local llama.cpp models: `opencode`, then
+    # ctrl+x m (or /models) to switch. First use of a model downloads it.
+    programs.opencode = {
+      enable = true;
+      settings = {
+        model = "llamacpp/${llamaPresets."unsloth/Qwen4-35B-A3B-GGUF".alias}";
+        compaction.buffer = "25%"; # matches limit.output; the 32k Qwopus needs the room
+        providers.llamacpp = {
+          name = "llama.cpp (local)";
+          package = "@opencode/ai/providers/openai-compatible";
+          settings = {
+            baseURL = "http://127.0.0.1:${toString config.services.llama-cpp.settings.port}/v1";
+            headerTimeout = false; # a model's first use downloads it before any reply
+          };
+          models = lib.mapAttrs' (
+            id: p:
+            let
+              ctx = lib.toInt p.ctx-size;
+            in
+            lib.nameValuePair p.alias {
+              modelID = id;
+              name = p.alias;
+              limit = {
+                context = ctx;
+                output = ctx / 4;
+              };
+            }
+          ) llamaPresets;
+        };
+      };
+    };
 
     programs.firefox.enable = false;
     programs.brave = {

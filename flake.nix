@@ -3,8 +3,6 @@
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
-    bambu-studio.url = "github:bambulab/BambuStudio?ref=master";
-    bambu-studio.flake = false;
     brave-previews.url = "github:kcalvelli/brave-browser-previews";
     brave-previews.inputs.nixpkgs.follows = "nixpkgs";
     croft.url = "github:vitali87/croft?ref=main";
@@ -43,6 +41,11 @@
     };
     tw3mm.url = "github:Systemcluster/The-Witcher-3-Mod-manager";
     tw3mm.flake = false;
+    # cole-desktop's Easy Anti-Cheat boot path uses only nyx's
+    # pkgs/linux-cachyos-bin (CachyOS-signed kernel, nvidia-open, systemd-boot),
+    # so none of its overlay or modules come along.
+    chaotic.url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
+    chaotic.flake = false;
   };
 
   outputs =
