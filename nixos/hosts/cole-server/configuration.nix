@@ -218,7 +218,7 @@ in
     docker-compose # minecraft stack stays in docker (see docker/minecraft in this repo)
     media-sort # for dry runs, see the media-sort unit
     arr-guard # same, see the arr-guard unit
-    herdr
+    herdr-core
     ncdu
     nvtopPackages.nvidia
     (python313.withPackages dotFilesPackages.pyPackages)

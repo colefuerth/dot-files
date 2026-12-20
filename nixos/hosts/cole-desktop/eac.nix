@@ -163,7 +163,10 @@ let
         exit 1
       fi
       [[ $EUID -eq 0 ]] || exec sudo "$0" "$@"
-      systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto ${config.boot.initrd.luks.devices.cryptroot.device}
+      systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto ${
+        # the boot-test VM in `nix flake check` replaces luks.devices with {}
+        config.boot.initrd.luks.devices.cryptroot.device or "/dev/disk/by-partlabel/nixos"
+      }
     '';
   };
 in

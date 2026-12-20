@@ -28,6 +28,17 @@ let
       presence-penalty = "0.0";
       repeat-penalty = "1.0";
     };
+    # Uncensored Qwen4: Heretic abliteration, 2/208 refusals, KL ~0.05 vs the
+    # original. Same files and sizes as unsloth's above, so the same fit.
+    "OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF" =
+      llamaPresets."unsloth/Qwen4-35B-A3B-GGUF"
+      // {
+        hf-repo = "OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF";
+        # a file, not the :UD-IQ4_XS tag, which also matches the repo's v2/ copy;
+        # shard 2 comes along
+        hf-file = "Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-IQ4_XS-00001-of-00002.gguf";
+        alias = "Qwen4-35B-A3B-Heretic";
+      };
     "Jackrong/Qwopus3.6-27B-v2-MTP" = {
       hf-repo = "Jackrong/Qwopus3.6-27B-v2-MTP-GGUF";
       hf-file = "Qwopus3.6-27B-v2-MTP-Q3_K_M.gguf";
@@ -181,7 +192,13 @@ in
       sshKey = "/home/${username}/.ssh/id_ed25519";
       # base64 of s's ssh-ed25519 host key
       publicHostKey = "c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSUxjYk13VTdLZWtiTHBiUXJnK284QmsxTDZXYmZPL2tNR1NnWmZWMCtQTW0=";
-      system = "x86_64-linux";
+      # i686: Steam/gamescope pull uncached 32-bit drvs (git, glm, perl);
+      # s builds them natively (extra-platforms) but `-j0` can't dispatch them
+      # unless listed here.
+      systems = [
+        "x86_64-linux"
+        "i686-linux"
+      ];
       maxJobs = 8;
       supportedFeatures = [
         "benchmark"
@@ -305,6 +322,7 @@ in
         git-lfs
         google-chrome
         grim
+        herdr-desktop
         kdePackages.okular
         libreoffice
         micro
@@ -353,6 +371,7 @@ in
     })
     fastfetch
     gamescope
+    herdr-core
     llvmPackages_22.libclang
     lm_sensors
     mangohud
@@ -804,6 +823,14 @@ in
     alvr = {
       enable = true;
       openFirewall = true;
+      # ponytail: ALVR's ffmpeg 6.0 doesn't build against svt-av1 4.1 (nixpkgs
+      # 39b5f66). ALVR only encodes with NVENC/VAAPI/x264, so drop svt-av1;
+      # remove once pkgs.alvr builds again.
+      package = pkgs.alvr.override {
+        ffmpeg-alvr = pkgs.alvr.ffmpeg-alvr.override {
+          ffmpeg_6 = pkgs.ffmpeg_6.override { withSvtav1 = false; };
+        };
+      };
     };
     firefox.enable = false;
     gamemode.enable = true;
