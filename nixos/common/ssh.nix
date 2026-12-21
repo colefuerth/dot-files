@@ -48,7 +48,7 @@
     };
     "rl" = {
       user = "cole";
-      hostname = "100.125.46.32"; # tailscale
+      hostname = "100.98.211.103"; # tailscale
       serverAliveInterval = 60;
     };
     "m" = {
