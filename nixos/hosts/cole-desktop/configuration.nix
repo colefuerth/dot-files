@@ -10,60 +10,7 @@
 let
   wallpaperIds = import ../../common/wallpaper-engine-ids.nix { };
 
-  # llama.cpp router presets (services.llama-cpp below). opencode's model list
-  # is generated from this too, so ids and context sizes stay in sync.
-  llamaPresets = {
-    # MoE: llama.cpp's default --fit keeps attention on the GPU and spills experts
-    # to RAM; the 10.7 GiB engram shard stays in RAM on its own. Don't set
-    # n-gpu-layers, n-cpu-moe or override-tensor: any of them turns --fit off.
-    "unsloth/Qwen4-35B-A3B-GGUF" = {
-      hf-repo = "unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS"; # tag form pulls both shards
-      alias = "Qwen4-35B-A3B";
-      ctx-size = "65536"; # must be set, or --fit shrinks context instead of offloading
-      no-mmproj = "true"; # text only; frees ~0.8 GiB VRAM
-      temp = "1.0";
-      top-p = "0.95";
-      top-k = "20";
-      min-p = "0.0";
-      presence-penalty = "0.0";
-      repeat-penalty = "1.0";
-    };
-    # Uncensored Qwen4: Heretic abliteration, 2/208 refusals, KL ~0.05 vs the
-    # original. Same files and sizes as unsloth's above, so the same fit.
-    "OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF" =
-      llamaPresets."unsloth/Qwen4-35B-A3B-GGUF"
-      // {
-        hf-repo = "OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF";
-        # a file, not the :UD-IQ4_XS tag, which also matches the repo's v2/ copy;
-        # shard 2 comes along
-        hf-file = "Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-IQ4_XS-00001-of-00002.gguf";
-        alias = "Qwen4-35B-A3B-Heretic";
-      };
-    "Jackrong/Qwopus3.6-27B-v2-MTP" = {
-      hf-repo = "Jackrong/Qwopus3.6-27B-v2-MTP-GGUF";
-      hf-file = "Qwopus3.6-27B-v2-MTP-Q3_K_M.gguf";
-      alias = "Qwopus3.6-27B-v2-MTP";
-      ctx-size = "32768";
-      temp = "0.6";
-      top-p = "0.95";
-      top-k = "20";
-      min-p = "0.0";
-      presence-penalty = "1.5";
-      repeat-penalty = "1.0";
-    };
-    "Jackrong/Qwopus3.5-9B-Coder-MTP" = {
-      hf-repo = "Jackrong/Qwopus3.5-9B-Coder-MTP-GGUF";
-      hf-file = "Qwopus3.5-9B-Coder-MTP-Q8_0.gguf";
-      alias = "Qwopus3.5-9B-Coder-MTP";
-      ctx-size = "81920";
-      temp = "1.0";
-      top-p = "0.95";
-      top-k = "20";
-      min-p = "0.0";
-      presence-penalty = "1.5";
-      repeat-penalty = "1.0";
-    };
-  };
+  llama = import ../../common/llama-presets.nix { inherit lib; };
 
   # Switch the onboard ALC1220 to a duplex profile and select the line-in
   # port before starting the loopback. Without this, the analog input source
@@ -660,17 +607,20 @@ in
   # is set, so llama-server reads the presets below, downloads each GGUF from
   # Hugging Face into /var/cache/llama-cpp on first request, and loads/unloads
   # models on demand. OpenAI-compatible API at http://127.0.0.1:8181/v1 plus a
-  # web UI at http://127.0.0.1:8181. Quants are one step smaller than his so
-  # they fit the 5070 Ti's 16 GB.
+  # web UI at http://127.0.0.1:8181, and the same at http://cole-desktop:8181
+  # over tailscale (cole-darwin's opencode). Quants are one step smaller than
+  # his so they fit the 5070 Ti's 16 GB.
   services.llama-cpp = {
     enable = true;
     package = pkgs.llama-cpp.override { cudaSupport = true; };
     settings = {
-      port = 8181;
+      host = "0.0.0.0"; # firewall only lets tailscale0 (and docker) reach it
+      inherit (llama) port;
       models-max = 1; # one 16 GB GPU: evict the loaded model before the next
-      models-preset = (pkgs.formats.ini { }).generate "models-preset.ini" llamaPresets;
+      models-preset = (pkgs.formats.ini { }).generate "models-preset.ini" llama.presets;
     };
   };
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ llama.port ];
 
   # Allow non-root users to read CPU power consumption (RAPL energy counters)
   systemd.services.powercap-permissions = {
@@ -718,37 +668,7 @@ in
     #   noms .#nixosConfigurations.cole-desktop.config.system.build.toplevel
     programs.zsh.shellAliases.noms = "nom build -j0 --builders @/etc/nix/machines";
 
-    # Claude Code-style TUI for the local llama.cpp models: `opencode`, then
-    # ctrl+x m (or /models) to switch. First use of a model downloads it.
-    programs.opencode = {
-      enable = true;
-      settings = {
-        model = "llamacpp/${llamaPresets."unsloth/Qwen4-35B-A3B-GGUF".alias}";
-        compaction.buffer = "25%"; # matches limit.output; the 32k Qwopus needs the room
-        providers.llamacpp = {
-          name = "llama.cpp (local)";
-          package = "@opencode/ai/providers/openai-compatible";
-          settings = {
-            baseURL = "http://127.0.0.1:${toString config.services.llama-cpp.settings.port}/v1";
-            headerTimeout = false; # a model's first use downloads it before any reply
-          };
-          models = lib.mapAttrs' (
-            id: p:
-            let
-              ctx = lib.toInt p.ctx-size;
-            in
-            lib.nameValuePair p.alias {
-              modelID = id;
-              name = p.alias;
-              limit = {
-                context = ctx;
-                output = ctx / 4;
-              };
-            }
-          ) llamaPresets;
-        };
-      };
-    };
+    imports = [ (llama.opencode "127.0.0.1") ];
 
     programs.firefox.enable = false;
     programs.brave = {

@@ -12,6 +12,7 @@ let
   gcloud = pkgs.google-cloud-sdk.withExtraComponents [
     pkgs.google-cloud-sdk.components.enterprise-certificate-proxy
   ];
+  llama = import ../../common/llama-presets.nix { inherit lib; };
 in
 {
   imports = [
@@ -277,6 +278,8 @@ in
   home-manager.users.${username} = {
     imports = [
       "${inputs.dschana-system-config}/dev-shared/neovim.nix"
+      # opencode against cole-desktop's llama.cpp models, over tailscale
+      (llama.opencode "cole-desktop")
     ];
 
     home.file.".config/btop/btop.conf".source = lib.mkForce (
