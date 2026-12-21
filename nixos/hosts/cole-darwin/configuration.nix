@@ -18,7 +18,7 @@ in
     ../../common
   ];
 
-  # time.timeZone = "America/Toronto";
+  time.timeZone = "America/Toronto";
   # time.timeZone = "America/Chicago";
 
   nixpkgs.config.allowUnfree = true;
