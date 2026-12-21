@@ -10,7 +10,7 @@
 let
   wallpaperIds = import ../../common/wallpaper-engine-ids.nix { };
 
-  llama = import ../../common/llama-presets.nix { inherit lib; };
+  llm = import ../../common/local-llm.nix { inherit lib; };
 
   # Switch the onboard ALC1220 to a duplex profile and select the line-in
   # port before starting the loopback. Without this, the analog input source
@@ -615,12 +615,12 @@ in
     package = pkgs.llama-cpp.override { cudaSupport = true; };
     settings = {
       host = "0.0.0.0"; # firewall only lets tailscale0 (and docker) reach it
-      inherit (llama) port;
+      inherit (llm) port;
       models-max = 1; # one 16 GB GPU: evict the loaded model before the next
-      models-preset = (pkgs.formats.ini { }).generate "models-preset.ini" llama.presets;
+      models-preset = (pkgs.formats.ini { }).generate "models-preset.ini" llm.presets;
     };
   };
-  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ llama.port ];
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ llm.port ];
 
   # Allow non-root users to read CPU power consumption (RAPL energy counters)
   systemd.services.powercap-permissions = {
@@ -668,7 +668,7 @@ in
     #   noms .#nixosConfigurations.cole-desktop.config.system.build.toplevel
     programs.zsh.shellAliases.noms = "nom build -j0 --builders @/etc/nix/machines";
 
-    imports = [ (llama.opencode "127.0.0.1") ];
+    imports = [ (llm.opencode "127.0.0.1") ];
 
     programs.firefox.enable = false;
     programs.brave = {

@@ -1,9 +1,17 @@
-# llama.cpp router models served by cole-desktop (services.llama-cpp there),
-# plus a home-manager opencode setup that talks to that router. cole-desktop
-# uses it over localhost, cole-darwin over tailscale.
+# Local LLM servers on cole-desktop: the llama.cpp router (port, presets;
+# services.llama-cpp there) and Basalt (basalt; its basalt.nix), plus a
+# home-manager opencode setup that talks to both. cole-desktop uses it over
+# localhost, cole-darwin over tailscale.
 { lib }:
 rec {
   port = 8181;
+
+  # Basalt serves one model and is started by hand; see cole-desktop/basalt.nix.
+  basalt = {
+    port = 8282;
+    context = 65536;
+    alias = "Qwen4-35B-A3B-abliterated";
+  };
 
   # opencode's model list is generated from this too, so ids and context sizes
   # stay in sync.
@@ -65,7 +73,9 @@ rec {
     programs.opencode = {
       enable = true;
       settings = {
-        model = "llamacpp/${presets."unsloth/Qwen4-35B-A3B-GGUF".alias}";
+        # the first prompt otherwise goes to llama.cpp, which can't load a model
+        # while Basalt holds the GPU
+        model = "basalt/${basalt.alias}";
         compaction.buffer = "25%"; # matches limit.output; the 32k Qwopus needs the room
         providers.llamacpp = {
           name = "llama.cpp (cole-desktop)";
@@ -88,6 +98,18 @@ rec {
               };
             }
           ) presets;
+        };
+        providers.basalt = {
+          name = "Basalt (cole-desktop)";
+          package = "@opencode/ai/providers/openai-compatible";
+          settings.baseURL = "http://${host}:${toString basalt.port}/v1";
+          models.${basalt.alias} = {
+            name = "${basalt.alias} (Basalt)";
+            limit = {
+              inherit (basalt) context;
+              output = basalt.context / 4;
+            };
+          };
         };
       };
     };

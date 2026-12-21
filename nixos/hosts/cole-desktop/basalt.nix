@@ -3,19 +3,23 @@
 #   sudo systemctl start basalt    (the first start downloads the ~32 GiB pack)
 #   journalctl -fu basalt          (wait for "loaded")
 #   sudo systemctl stop basalt
-# OpenAI + Anthropic APIs on http://127.0.0.1:8282; opencode lists it as
-# basalt/Qwen4-35B-A3B. Experts that don't fit the 16 GB card stay in RAM.
+# OpenAI + Anthropic APIs on http://127.0.0.1:8282, and at
+# http://cole-desktop:8282 over tailscale; opencode lists it as
+# basalt/Qwen4-35B-A3B-abliterated (port, alias and context live in
+# common/local-llm.nix). Experts that don't fit the 16 GB card stay in RAM.
 {
+  lib,
   pkgs,
-  username,
   ...
 }:
 let
+  llm = import ../../common/local-llm.nix { inherit lib; };
+  inherit (llm.basalt) port context;
   version = "0.7.3";
-  port = 8282;
-  context = 65536;
-  repo = "jesdga/Qwen4-35B-A3B-Basalt";
-  pack = "Qwen4-35B-A3B-NVFP4.basalt";
+  # SC117's abliteration of jesdga/Qwen4-35B-A3B-Basalt's pack (same size,
+  # Basalt >= 0.7.1): 4/40 refusals with thinking off, 0/40 on high.
+  repo = "SC117/Qwen4-35B-A3B-abliterated-Basalt";
+  pack = "Qwen4-35B-A3B-abliterated-NVFP4.basalt";
   models = "/var/lib/basalt/models";
 
   # Prebuilt release: engine binaries plus the Python server (serve/, tools/).
@@ -73,7 +77,8 @@ in
         "${python}/bin/python -m serve.server"
         "--engine-bin ${basalt}/share/basalt/bin/basalt"
         "--model ${models}/${pack}"
-        "--alias Qwen4-35B-A3B"
+        "--alias ${llm.basalt.alias}"
+        "--host 0.0.0.0" # firewall only lets tailscale0 reach it
         "--port ${toString port}"
         "--kv int8"
         "--max-context ${toString context}"
@@ -83,16 +88,5 @@ in
     };
   };
 
-  home-manager.users.${username}.programs.opencode.settings.providers.basalt = {
-    name = "Basalt (local)";
-    package = "@opencode/ai/providers/openai-compatible";
-    settings.baseURL = "http://127.0.0.1:${toString port}/v1";
-    models.Qwen4-35B-A3B = {
-      name = "Qwen4-35B-A3B (Basalt)";
-      limit = {
-        inherit context;
-        output = context / 4;
-      };
-    };
-  };
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ port ];
 }

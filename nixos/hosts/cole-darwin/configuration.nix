@@ -12,7 +12,7 @@ let
   gcloud = pkgs.google-cloud-sdk.withExtraComponents [
     pkgs.google-cloud-sdk.components.enterprise-certificate-proxy
   ];
-  llama = import ../../common/llama-presets.nix { inherit lib; };
+  llm = import ../../common/local-llm.nix { inherit lib; };
 in
 {
   imports = [
@@ -278,8 +278,10 @@ in
   home-manager.users.${username} = {
     imports = [
       "${inputs.dschana-system-config}/dev-shared/neovim.nix"
-      # opencode against cole-desktop's llama.cpp models, over tailscale
-      (llama.opencode "cole-desktop")
+      # opencode against cole-desktop's llama.cpp and Basalt models, over
+      # tailscale. Its IPv4: both servers listen on IPv4 only, and MagicDNS's
+      # cole-desktop also resolves to an IPv6 address.
+      (llm.opencode "100.100.194.119")
     ];
 
     home.file.".config/btop/btop.conf".source = lib.mkForce (
