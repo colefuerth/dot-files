@@ -195,6 +195,31 @@
       lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         $DRY_RUN_CMD install $VERBOSE_ARG -Dm644 ${herdrConfig} ${config.home.homeDirectory}/.config/herdr/config.toml
       '';
+    # herdr-core only brings a kept terminal back as its program if the program reported an OSC 7577
+    # resume command; Claude Code doesn't, so without this a reboot restores bare shells.
+    home.file.".claude/hooks/osc7577-resume" = {
+      source = pkgs.writeScript "osc7577-resume" ''
+        #!${pkgs.python3}/bin/python3
+        ${builtins.readFile ./osc7577-resume.py}
+      '';
+      force = true;
+    };
+    # settings.json stays writable (Claude Code and herdr edit it), so register the hook in place.
+    home.activation.claudeResumeHook =
+      let
+        hook = "${config.home.homeDirectory}/.claude/hooks/osc7577-resume";
+        settings = "${config.home.homeDirectory}/.claude/settings.json";
+      in
+      lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+        [ -s ${settings} ] || echo '{}' > ${settings}
+        ${pkgs.jq}/bin/jq --arg cmd ${hook} '
+          reduce ("SessionStart", "SessionEnd") as $e (.;
+            if any(.hooks[$e][]?.hooks[]?; .command == $cmd) then .
+            else .hooks[$e] += [{hooks: [{type: "command", command: $cmd, timeout: 10}]}] end)
+        ' ${settings} > ${settings}.tmp
+        cmp -s ${settings} ${settings}.tmp || $DRY_RUN_CMD mv ${settings}.tmp ${settings}
+        rm -f ${settings}.tmp
+      '';
     services.gpg-agent = {
       enable = true;
       enableBashIntegration = true;
