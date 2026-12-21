@@ -367,6 +367,20 @@ in
 
     # Yabai and skhd launchd services
     launchd.agents = {
+      # herdr-core (its own install.sh; the Herdr app keeps it updated) only starts on demand. After a reboot
+      # the first demand could be the phone over SSH, and an SSH-started core gives its terminals no login
+      # keychain. Waking it here makes it a GUI start: `hc` hands it to a one-shot launchd job and exits.
+      herdr-core = {
+        enable = true;
+        config = {
+          ProgramArguments = [
+            "/Users/${username}/.local/bin/hc"
+            "server"
+            "status"
+          ];
+          RunAtLoad = true;
+        };
+      };
       skhd = {
         enable = true;
         config = {
