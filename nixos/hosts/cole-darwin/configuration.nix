@@ -49,6 +49,21 @@ in
   # forks) on the 6 efficiency cores; "Interactive" lets builds use the P-cores too.
   nix.daemonProcessType = "Interactive";
 
+  # Daily, not nix-darwin's weekly default: agent flake evals leave GBs of dead paths a day.
+  nix.gc.interval = [
+    {
+      Hour = 3;
+      Minute = 15;
+    }
+  ];
+  nix.optimise.automatic = true;
+  # Fires only during Nix builds and frees only dead store paths, so it can't rescue a disk the Go cache filled.
+  nix.settings.min-free = 10 * 1024 * 1024 * 1024;
+  nix.settings.max-free = 40 * 1024 * 1024 * 1024;
+
+  # Go otherwise keys build-cache entries by absolute package dir, so each ticket worktree caches its own copy.
+  environment.variables.GOFLAGS = "-trimpath";
+
   nix.settings.trusted-users = [
     "root"
     "@admin"
