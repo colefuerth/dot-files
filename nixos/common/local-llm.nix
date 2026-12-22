@@ -6,11 +6,26 @@
 rec {
   port = 8181;
 
-  # Basalt serves one model and is started by hand; see cole-desktop/basalt.nix.
+  # Basalt is started by hand; see cole-desktop/basalt.nix. It serves these
+  # one at a time, swapping to whichever a request names; the first loads at
+  # start and is opencode's default.
   basalt = {
     port = 8282;
     context = 65536;
-    alias = "Qwen4-35B-A3B-abliterated";
+    models = [
+      {
+        alias = "Qwen4-35B-A3B-abliterated";
+        # SC117's abliteration of the pack below (same size, Basalt >= 0.7.1):
+        # 4/40 refusals with thinking off, 0/40 on high.
+        repo = "SC117/Qwen4-35B-A3B-abliterated-Basalt";
+        pack = "Qwen4-35B-A3B-abliterated-NVFP4.basalt";
+      }
+      {
+        alias = "Qwen4-35B-A3B";
+        repo = "jesdga/Qwen4-35B-A3B-Basalt";
+        pack = "Qwen4-35B-A3B-NVFP4.basalt";
+      }
+    ];
   };
 
   # opencode's model list is generated from this too, so ids and context sizes
@@ -75,7 +90,7 @@ rec {
       settings = {
         # the first prompt otherwise goes to llama.cpp, which can't load a model
         # while Basalt holds the GPU
-        model = "basalt/${basalt.alias}";
+        model = "basalt/${(builtins.head basalt.models).alias}";
         compaction.buffer = "25%"; # matches limit.output; the 32k Qwopus needs the room
         providers.llamacpp = {
           name = "llama.cpp (cole-desktop)";
@@ -103,13 +118,18 @@ rec {
           name = "Basalt (cole-desktop)";
           package = "@opencode/ai/providers/openai-compatible";
           settings.baseURL = "http://${host}:${toString basalt.port}/v1";
-          models.${basalt.alias} = {
-            name = "${basalt.alias} (Basalt)";
-            limit = {
-              inherit (basalt) context;
-              output = basalt.context / 4;
-            };
-          };
+          models = lib.listToAttrs (
+            map (
+              m:
+              lib.nameValuePair m.alias {
+                name = "${m.alias} (Basalt)";
+                limit = {
+                  inherit (basalt) context;
+                  output = basalt.context / 4;
+                };
+              }
+            ) basalt.models
+          );
         };
       };
     };

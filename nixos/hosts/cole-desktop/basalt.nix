@@ -1,12 +1,14 @@
 # Basalt (github.com/jesdga95/basalt): a Blackwell-only LLM engine, tried in
 # place of Ollama. It holds the GPU while it runs, so it doesn't start at boot:
-#   sudo systemctl start basalt    (the first start downloads the ~32 GiB pack)
+#   sudo systemctl start basalt    (the first start downloads the ~32 GiB packs)
 #   journalctl -fu basalt          (wait for "loaded")
 #   sudo systemctl stop basalt
 # OpenAI + Anthropic APIs on http://127.0.0.1:8282, and at
 # http://cole-desktop:8282 over tailscale; opencode lists it as
-# basalt/Qwen4-35B-A3B-abliterated (port, alias and context live in
-# common/local-llm.nix). Experts that don't fit the 16 GB card stay in RAM.
+# basalt/Qwen4-35B-A3B-abliterated and basalt/Qwen4-35B-A3B (models, port and
+# context live in common/local-llm.nix). One is loaded at a time; a request for
+# the other waits ~20 s while Basalt swaps. Experts that don't fit the 16 GB card
+# stay in RAM.
 {
   lib,
   pkgs,
@@ -16,11 +18,16 @@ let
   llm = import ../../common/local-llm.nix { inherit lib; };
   inherit (llm.basalt) port context;
   version = "0.7.3";
-  # SC117's abliteration of jesdga/Qwen4-35B-A3B-Basalt's pack (same size,
-  # Basalt >= 0.7.1): 4/40 refusals with thinking off, 0/40 on high.
-  repo = "SC117/Qwen4-35B-A3B-abliterated-Basalt";
-  pack = "Qwen4-35B-A3B-abliterated-NVFP4.basalt";
   models = "/var/lib/basalt/models";
+  config = pkgs.writeText "basalt.json" (
+    builtins.toJSON {
+      version = 2;
+      models = map (m: {
+        inherit (m) alias;
+        model = "${models}/${m.pack}";
+      }) llm.basalt.models;
+    }
+  );
 
   # Prebuilt release: engine binaries plus the Python server (serve/, tools/).
   basalt = pkgs.stdenv.mkDerivation {
@@ -69,21 +76,23 @@ in
       DynamicUser = true;
       StateDirectory = "basalt";
       WorkingDirectory = "${basalt}/share/basalt";
-      # A no-op once the pack is there; "-" so an offline start still serves.
-      ExecStartPre = "-${pkgs.python3Packages.huggingface-hub}/bin/hf download ${repo} ${pack} --local-dir ${models}";
+      # No-ops once the packs are there; "-" so an offline start still serves.
+      ExecStartPre = map (
+        m:
+        "-${pkgs.python3Packages.huggingface-hub}/bin/hf download ${m.repo} ${m.pack} --local-dir ${models}"
+      ) llm.basalt.models;
       # ponytail: runs the server directly, as `basalt serve` would after its
       # checks; those refuse any Python package not at uv.lock's exact version.
       ExecStart = toString [
         "${python}/bin/python -m serve.server"
         "--engine-bin ${basalt}/share/basalt/bin/basalt"
-        "--model ${models}/${pack}"
-        "--alias ${llm.basalt.alias}"
+        "--config ${config}"
         "--host 0.0.0.0" # firewall only lets tailscale0 reach it
         "--port ${toString port}"
         "--kv int8"
         "--max-context ${toString context}"
       ];
-      TimeoutStartSec = "infinity"; # the first start downloads the pack
+      TimeoutStartSec = "infinity"; # the first start downloads the packs
       Restart = "on-failure";
     };
   };
