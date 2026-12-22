@@ -206,7 +206,10 @@ in
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFozZCB6oPjnWlEZfaZlVI1oXtIAeSpRqw6kOhVlukmB cole@cole-desktop"
     ];
-    packages = [ dotFilesPackages.win10-vm ];
+    packages = [
+      dotFilesPackages.sd-klein
+      dotFilesPackages.win10-vm
+    ];
     shell = pkgs.zsh;
     # user services/timers (~/trading's scheduled jobs) keep running with no login session
     linger = true;

@@ -64,6 +64,19 @@ rec {
   # Not in scriptPackages: only the hosts that run libvirtd install it.
   win10-vm = import ./packages/win10-vm.nix { inherit pkgs; };
 
+  # GPU path for image generation on cole-server (GTX 1650): the nixpkgs
+  # CPU build can't touch the GPU and upstream ships no Linux CUDA prebuilt,
+  # so this is the Vulkan prebuilt with its runtime libs wrapped in.
+  stable-diffusion-cpp-vulkan = import ./packages/stable-diffusion-cpp-vulkan.nix {
+    inherit pkgs;
+  };
+
+  # FLUX.3 Klein txt2img wrapper with the distilled recipe baked in; only
+  # cole-server installs it (models live in ~/imagegen/models, not the store).
+  sd-klein = import ./packages/sd-klein.nix {
+    inherit pkgs stable-diffusion-cpp-vulkan;
+  };
+
   # Wine prefix helper for SketchUp; only cole-desktop installs it.
   sketchup-wine = import ./packages/sketchup-wine.nix { inherit pkgs; };
 
