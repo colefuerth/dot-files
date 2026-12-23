@@ -53,6 +53,21 @@ def b64(s):
     return base64.b64encode(s.encode()).decode()
 
 
+def start_cwd(hook):
+    # hook["cwd"] follows every cd the agent makes, so after a compaction it is
+    # some worktree; the session began in the first cwd its transcript records.
+    try:
+        with open(hook["transcript_path"]) as f:
+            for line in f:
+                if '"cwd":' in line:
+                    cwd = json.loads(line).get("cwd")
+                    if cwd:
+                        return cwd
+    except (KeyError, OSError, ValueError):
+        pass
+    return hook["cwd"]
+
+
 def main():
     token = os.environ.get("OSC7577_TOKEN", "")
     if not token:
@@ -79,7 +94,7 @@ def main():
         body += ":clear=1"
     else:
         argv = [shutil.which("claude") or "claude", *kept_flags(words), "--resume", hook["session_id"]]
-        body += ":argv=" + ",".join(map(b64, argv)) + ":cwd=" + b64(hook["cwd"])
+        body += ":argv=" + ",".join(map(b64, argv)) + ":cwd=" + b64(start_cwd(hook))
     mac = hashlib.sha256((body + ":" + token).encode()).hexdigest()
     fd = os.open("/dev/" + tty, os.O_WRONLY | os.O_NOCTTY)
     try:
