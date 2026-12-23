@@ -208,6 +208,8 @@ in
     ];
     packages = [
       dotFilesPackages.sd-klein
+      dotFilesPackages.sd15
+      dotFilesPackages.stable-diffusion-cpp-vulkan
       dotFilesPackages.win10-vm
     ];
     shell = pkgs.zsh;

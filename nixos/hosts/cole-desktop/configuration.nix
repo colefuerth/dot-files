@@ -291,7 +291,9 @@ in
         bedrock-on-linux
         build123d
         genoffice
+        sd-klein-desktop
         sketchup-wine
+        stable-diffusion-cpp-vulkan
         tw3mm
         win10-vm
       ]);

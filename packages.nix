@@ -64,16 +64,27 @@ rec {
   # Not in scriptPackages: only the hosts that run libvirtd install it.
   win10-vm = import ./packages/win10-vm.nix { inherit pkgs; };
 
-  # GPU path for image generation on cole-server (GTX 1650): the nixpkgs
-  # CPU build can't touch the GPU and upstream ships no Linux CUDA prebuilt,
-  # so this is the Vulkan prebuilt with its runtime libs wrapped in.
+  # GPU path for image generation on cole-desktop (RTX 5070 Ti) and
+  # cole-server (GTX 1650): the nixpkgs CPU build can't touch the GPU and
+  # upstream ships no Linux CUDA prebuilt, so this is the Vulkan prebuilt
+  # with its runtime libs wrapped in.
   stable-diffusion-cpp-vulkan = import ./packages/stable-diffusion-cpp-vulkan.nix {
     inherit pkgs;
   };
 
-  # FLUX.3 Klein txt2img wrapper with the distilled recipe baked in; only
-  # cole-server installs it (models live in ~/imagegen/models, not the store).
+  # FLUX.3 Klein txt2img wrappers with the distilled recipe baked in (models
+  # live in ~/imagegen/models, not the store). sd-klein is the Q4_K_M
+  # streaming variant for cole-server; sd-klein-desktop is the Q5_K_M
+  # VRAM-resident variant for cole-desktop that swaps basalt out and back.
   sd-klein = import ./packages/sd-klein.nix {
+    inherit pkgs stable-diffusion-cpp-vulkan;
+  };
+  sd-klein-desktop = import ./packages/sd-klein-desktop.nix {
+    inherit pkgs stable-diffusion-cpp-vulkan;
+  };
+
+  # SD 1.5 txt2img wrapper for cole-server (GTX 1650, ~4 min/image).
+  sd15 = import ./packages/sd15.nix {
     inherit pkgs stable-diffusion-cpp-vulkan;
   };
 
