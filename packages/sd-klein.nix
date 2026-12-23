@@ -15,7 +15,13 @@ pkgs.writeShellScriptBin "sd-klein" ''
   OUT="''${1:-''${HOME}/imagegen/output.png}"
   PROMPT="''${2:-A friendly dog standing on a plain neutral background, full-body view, clearly detailed paws with distinct toes, and a large prominent penis, playful, slightly anatomically illustrative style, soft studio lighting, detailed, high quality}"
 
-  exec ${stable-diffusion-cpp-vulkan}/bin/sd-cli \
+  # The Vulkan backend intermittently aborts inside glibc during process
+  # teardown *after* the image was saved (upstream bug, exit 134; see
+  # leejet/stable-diffusion.cpp#2378). Mark the start time; a non-zero exit
+  # only counts as failure if the PNG was not written after it.
+  MARKER="$(mktemp)"
+  rc=0
+  ${stable-diffusion-cpp-vulkan}/bin/sd-cli \
     --diffusion-model "$MODELS/flux-3-image-klein-Q4_K_M.gguf" \
     --llm "$MODELS/Qwen3-VL-4B-Instruct-Uncensored-AD-Q6_K.gguf" \
     --vae "$MODELS/flux2-vae.safetensors" \
@@ -26,5 +32,13 @@ pkgs.writeShellScriptBin "sd-klein" ''
     --width 1024 --height 1024 \
     --seed 42 \
     -o "$OUT" \
-    -v
+    -v || rc=$?
+  if [[ "$rc" -ne 0 ]] && [[ -f "$OUT" && "$OUT" -nt "$MARKER" ]]; then
+    echo ">>> WARNING: sd-cli aborted during teardown (rc=$rc) after the image" >&2
+    echo "    was written -- known Vulkan teardown bug" >&2
+    echo "    (leejet/stable-diffusion.cpp#2378); treating as success: $OUT" >&2
+    rc=0
+  fi
+  rm -f "$MARKER"
+  exit "$rc"
 ''
