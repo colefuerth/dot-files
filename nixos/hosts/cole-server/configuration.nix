@@ -78,9 +78,9 @@ let
   arr-guard = pkgs.writers.writePython3Bin "arr-guard" {
     flakeIgnore = [ "E501" ];
   } (builtins.readFile ./arr-guard.py);
-  media-cleanup = pkgs.writers.writePython3Bin "media-cleanup" {
+  media-prune = pkgs.writers.writePython3Bin "media-prune" {
     flakeIgnore = [ "E501" ];
-  } (builtins.readFile ./media-cleanup.py);
+  } (builtins.readFile ./media-prune.py);
 in
 {
   imports = [
@@ -227,7 +227,7 @@ in
     docker-compose # minecraft stack stays in docker (see docker/minecraft in this repo)
     media-sort # for dry runs, see the media-sort unit
     arr-guard # same, see the arr-guard unit
-    media-cleanup # same, see the media-cleanup unit
+    media-prune # same, see the media-prune unit
     herdr-core
     ncdu
     nvtopPackages.nvidia
@@ -491,9 +491,7 @@ in
   system.checks = [
     (pkgs.runCommand "media-sort-self-test" { } "${media-sort}/bin/media-sort --self-test > $out")
     (pkgs.runCommand "arr-guard-self-test" { } "${arr-guard}/bin/arr-guard --self-test > $out")
-    (pkgs.runCommand "media-cleanup-self-test" { }
-      "${media-cleanup}/bin/media-cleanup --self-test > $out"
-    )
+    (pkgs.runCommand "media-prune-self-test" { } "${media-prune}/bin/media-prune --self-test > $out")
   ];
   systemd.services.media-sort = {
     description = "Sort /HDD/nohandbrake and Sonarr/Radarr's imports into /HDD4TB";
@@ -804,48 +802,59 @@ in
       IPAddressAllow = "localhost";
     };
   };
-  # ./media-cleanup.py, hourly: while /HDD4TB has under 300 GB free, deletes the
-  # oldest requested downloads that seeded 14 days and that their requesters all
-  # watched (torrent, Sonarr/Radarr's copy and the library's), and fails while it
-  # can't get back to 300 GB. Sonarr/Radarr's Minimum Free Space (20 GB, checked
-  # by arr-guard) stops imports far below that. Keys: arr-guard's file, plus
-  #   JELLYFIN_API_KEY=...   (Jellyfin: Dashboard -> API Keys)
-  # Dry run (lists every candidate in deletion order, whatever is free):
-  #   sudo systemd-run --pty -p EnvironmentFile=/HDD/secrets/arr-guard.env media-cleanup --dry-run
-  systemd.services.media-cleanup = {
-    description = "Delete watched, seeded requested downloads while /HDD4TB has under 300 GB free";
-    unitConfig.RequiresMountsFor = [
-      "/HDD"
-      "/HDD4TB"
-    ];
+  # ./media-prune.py, every 15 minutes: under 300 GB free on /HDD4TB it deletes
+  # the movies and seasons nobody added or played for longest (Jellyfin, all
+  # users; 30 days' grace) until 300 GB are free again, and emails the list
+  # (nothing goes while mail fails; a list that didn't go out goes next run).
+  # An import goes with its staging link (through Sonarr/Radarr, unmonitored
+  # first) and its torrent, once that has seeded 14 days or 1:1; until then it stays.
+  # Its keys, besides arr-guard's (Jellyfin: Dashboard -> API Keys; SMTP: e.g.
+  # a Gmail app password, no spaces):
+  #   sudo sh -c 'umask 077; cat > /HDD/secrets/media-prune.env'
+  #   JELLYFIN_API_KEY=...
+  #   SMTP_HOST=smtp.gmail.com
+  #   SMTP_PORT=587
+  #   SMTP_USER=...
+  #   SMTP_PASSWORD=...
+  #   MAIL_TO=...
+  # Dry run (what it would delete now or, with room to spare, what goes next):
+  #   sudo systemd-run --pty -p EnvironmentFile=/HDD/secrets/arr-guard.env -p EnvironmentFile=/HDD/secrets/media-prune.env media-prune --dry-run
+  systemd.services.media-prune = {
+    description = "Delete the least recently watched titles while /HDD4TB is short of space";
+    unitConfig = {
+      RequiresMountsFor = [
+        "/HDD"
+        "/HDD4TB"
+      ];
+      ConditionPathExists = "/HDD/secrets/media-prune.env"; # skipped, not failing, until then
+    };
     environment = {
       PYTHONUNBUFFERED = "1";
-      DONE_LIST = "${provision}/filebot/amc-exlude-list.txt"; # media-sort's, see there
+      # it drops the staging paths it deletes, so a re-download there is sorted again
+      DONE_LIST = "${provision}/filebot/amc-exlude-list.txt";
     };
     serviceConfig = mediaSandbox // {
       Type = "oneshot";
-      ExecStart = "${media-cleanup}/bin/media-cleanup";
-      EnvironmentFile = "/HDD/secrets/arr-guard.env";
+      ExecStart = "${media-prune}/bin/media-prune";
+      StateDirectory = "media-prune"; # its unsent mail
+      EnvironmentFile = [
+        "/HDD/secrets/arr-guard.env"
+        "/HDD/secrets/media-prune.env"
+      ];
       DynamicUser = true;
-      SupplementaryGroups = [ "media" ]; # the library and staging dirs are media's, group-writable
+      SupplementaryGroups = [ "media" ]; # the libraries' setgid, group-writable folders
       BindPaths = [
         "/HDD4TB/TV"
         "/HDD4TB/Movies"
-        "${provision}/filebot/amc-exlude-list.txt" # cole:media 0664
-      ];
-      IPAddressDeny = "any";
-      # qBittorrent skips its login for the LAN subnet (this host's address), not 127.0.0.1
-      IPAddressAllow = [
-        "localhost"
-        "192.168.69.5"
+        "${provision}/filebot/amc-exlude-list.txt"
       ];
     };
   };
-  systemd.timers.media-cleanup = {
+  systemd.timers.media-prune = {
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnBootSec = "15min";
-      OnUnitActiveSec = "1h";
+      OnBootSec = "10min";
+      OnUnitActiveSec = "15min";
     };
   };
   systemd.timers.arr-guard = {

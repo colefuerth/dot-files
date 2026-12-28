@@ -18,8 +18,8 @@ import urllib.request
 DRY = "--dry-run" in sys.argv
 SONARR, RADARR, OMBI, SEERR = "http://127.0.0.1:8989/api/v3", "http://127.0.0.1:7878/api/v3", "http://127.0.0.1:5000/api/v1", "http://127.0.0.1:5055/api/v1"
 KEYS = {SONARR: ("SONARR_API_KEY", "X-Api-Key"), RADARR: ("RADARR_API_KEY", "X-Api-Key"), OMBI: ("OMBI_API_KEY", "ApiKey"), SEERR: ("SEERR_API_KEY", "X-Api-Key")}
-MIN_FREE_MB = 20_000  # Sonarr/Radarr refuse imports that would leave less free on /HDD4TB (only imports: never grabs)
-CLEAN_MB = 300_000  # media-cleanup frees space below this, so imports must still run there
+MIN_FREE_MB = 150_000  # Sonarr/Radarr refuse grabs that would leave less free on /HDD4TB
+CLEAN_MB = 300_000  # media-prune frees space below this, so grabs must still run there
 MAX_SIZE_MB = 60_000  # and any single release bigger than this
 
 
@@ -99,8 +99,11 @@ def seasonpass(stray_s):
 def problems(app, base):
     """Settings that would let Sonarr/Radarr download more, or more often, than asked."""
     mm = api(base, "/config/mediamanagement")
+    # Sonarr 5 checks grabs apart from imports (hardlinks, which free space can't
+    # block usefully: the download already took it); Radarr 7's one flag skips both
+    skip_grab_check = mm.get("skipFreeSpaceCheckWhenGrabbing", mm["skipFreeSpaceCheckWhenImporting"])
     checks = {
-        f"Minimum Free Space not {MIN_FREE_MB}..{CLEAN_MB} MB, or its check skipped": not MIN_FREE_MB <= mm["minimumFreeSpaceWhenImporting"] < CLEAN_MB or mm["skipFreeSpaceCheckWhenImporting"],
+        f"Minimum Free Space not {MIN_FREE_MB}..{CLEAN_MB} MB, or its grab check skipped": not MIN_FREE_MB <= mm["minimumFreeSpaceWhenImporting"] < CLEAN_MB or skip_grab_check,
         "hardlinks off (every import is a full copy)": not mm["copyUsingHardlinks"],
         "propers/repacks replace existing files": mm["downloadPropersAndRepacks"] == "preferAndUpgrade",
         f"indexer Maximum Size not 1..{MAX_SIZE_MB} MB": not 0 < api(base, "/config/indexer")["maximumSize"] <= MAX_SIZE_MB,
