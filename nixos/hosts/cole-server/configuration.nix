@@ -41,7 +41,8 @@ let
     InaccessiblePaths = hostSockets;
   };
   # the nixpkgs sonarr/radarr units' hardening, for prowlarr, ombi and unpackerr
-  # whose modules set none (no MemoryDenyWriteExecute: .NET's JIT needs W+X pages)
+  # whose modules set none, and seerr's which sets little (no
+  # MemoryDenyWriteExecute: .NET's and Node's JITs need W+X pages)
   dotnetHardening = {
     CapabilityBoundingSet = "";
     LockPersonality = true;
@@ -77,6 +78,9 @@ let
   arr-guard = pkgs.writers.writePython3Bin "arr-guard" {
     flakeIgnore = [ "E501" ];
   } (builtins.readFile ./arr-guard.py);
+  media-cleanup = pkgs.writers.writePython3Bin "media-cleanup" {
+    flakeIgnore = [ "E501" ];
+  } (builtins.readFile ./media-cleanup.py);
 in
 {
   imports = [
@@ -223,6 +227,7 @@ in
     docker-compose # minecraft stack stays in docker (see docker/minecraft in this repo)
     media-sort # for dry runs, see the media-sort unit
     arr-guard # same, see the arr-guard unit
+    media-cleanup # same, see the media-cleanup unit
     herdr-core
     ncdu
     nvtopPackages.nvidia
@@ -465,6 +470,7 @@ in
     "d ${provision}/sonarr-native 0700 sonarr sonarr -"
     "d ${provision}/radarr-native 0700 radarr radarr -"
     "d ${provision}/jfa-go 0700 jfa-go jfa-go -"
+    "d ${provision}/seerr 0700 seerr seerr -"
   ];
 
   # media-sort (./media-sort.py) replaces FileBot AMC, which was the
@@ -485,6 +491,9 @@ in
   system.checks = [
     (pkgs.runCommand "media-sort-self-test" { } "${media-sort}/bin/media-sort --self-test > $out")
     (pkgs.runCommand "arr-guard-self-test" { } "${arr-guard}/bin/arr-guard --self-test > $out")
+    (pkgs.runCommand "media-cleanup-self-test" { }
+      "${media-cleanup}/bin/media-cleanup --self-test > $out"
+    )
   ];
   systemd.services.media-sort = {
     description = "Sort /HDD/nohandbrake and Sonarr/Radarr's imports into /HDD4TB";
@@ -592,8 +601,10 @@ in
     settings.auth.required = "Enabled"; # its config.xml skipped the login for LAN addresses
   };
   services.ombi.enable = true;
-  # web UIs on the LAN interface only, not tailscale0; each has its own login
+  # web UIs on the LAN, and to the tailnet (tailscaled's ts-input accepts all of
+  # tailscale0 ahead of nixos-fw); never the internet. Each has its own login
   networking.firewall.interfaces.eno1.allowedTCPPorts = [
+    5055 # seerr
     7878 # radarr
     8989 # sonarr
     9696 # prowlarr
@@ -649,6 +660,34 @@ in
         BindPaths = [ "${provision}/ombi:${config.services.ombi.dataDir}" ];
         # qBittorrent (:8085) skips its login for 192.168.69.0/24, this host's
         # address included; Ombi only talks to 127.0.0.1 and the internet
+        IPAddressDeny = "192.168.69.5";
+      };
+  };
+  # Seerr (http://192.168.69.5:5055, LAN and tailnet like the *arrs): requests
+  # from the TV, inside the Jellyfin apps through the Jellyfin Enhanced plugin,
+  # which calls it from Jellyfin on 127.0.0.1, so no public vhost. Its first-run
+  # setup page is open to whoever reaches it first. There, give Jellyfin, Sonarr and Radarr as
+  # 127.0.0.1 (this host's LAN address is denied, as for Ombi), then its API key
+  # (Settings -> General) to arr-guard. Ombi stays: Seerr can't import its
+  # requests, and arr-guard honours both.
+  services.seerr.enable = true;
+  users.users.seerr = {
+    uid = 408;
+    group = "seerr";
+    isSystemUser = true;
+  };
+  users.groups.seerr.gid = 408;
+  systemd.services.seerr = {
+    unitConfig.RequiresMountsFor = [ "/HDD" ];
+    serviceConfig =
+      mediaSandbox
+      // dotnetHardening
+      // {
+        DynamicUser = lib.mkForce false; # as prowlarr's
+        User = "seerr";
+        Group = "seerr";
+        # settings.json holds the Jellyfin, Sonarr and Radarr keys: restic's state backup
+        BindPaths = [ "${provision}/seerr:/var/lib/seerr" ]; # its configDir
         IPAddressDeny = "192.168.69.5";
       };
   };
@@ -741,17 +780,19 @@ in
         IPAddressDeny = "any";
       };
   };
-  # ./arr-guard.py, every minute: Sonarr/Radarr unmonitor whatever no Ombi
-  # request asked for, and it fails while a setting would let them download more.
-  # API keys (Sonarr/Radarr: Settings -> General; Ombi: Settings -> Ombi):
+  # ./arr-guard.py, every minute: Sonarr/Radarr unmonitor whatever no Ombi or
+  # Seerr request asked for, and it fails while a setting would let them download
+  # more, or while Ombi or Seerr can't be read (then it changes nothing).
+  # API keys (Sonarr/Radarr/Seerr: Settings -> General; Ombi: Settings -> Ombi):
   #   sudo sh -c 'umask 077; cat > /HDD/secrets/arr-guard.env'
   #   SONARR_API_KEY=...
   #   RADARR_API_KEY=...
   #   OMBI_API_KEY=...
+  #   SEERR_API_KEY=...
   # Dry run (prints what it would change and every unsafe setting):
   #   sudo systemd-run --pty -p EnvironmentFile=/HDD/secrets/arr-guard.env arr-guard --dry-run
   systemd.services.arr-guard = {
-    description = "Unmonitor in Sonarr/Radarr what nobody requested in Ombi";
+    description = "Unmonitor in Sonarr/Radarr what nobody requested in Ombi or Seerr";
     unitConfig.RequiresMountsFor = [ "/HDD" ];
     environment.PYTHONUNBUFFERED = "1";
     serviceConfig = {
@@ -761,6 +802,50 @@ in
       DynamicUser = true;
       IPAddressDeny = "any";
       IPAddressAllow = "localhost";
+    };
+  };
+  # ./media-cleanup.py, hourly: while /HDD4TB has under 300 GB free, deletes the
+  # oldest requested downloads that seeded 14 days and that their requesters all
+  # watched (torrent, Sonarr/Radarr's copy and the library's), and fails while it
+  # can't get back to 300 GB. Sonarr/Radarr's Minimum Free Space (20 GB, checked
+  # by arr-guard) stops imports far below that. Keys: arr-guard's file, plus
+  #   JELLYFIN_API_KEY=...   (Jellyfin: Dashboard -> API Keys)
+  # Dry run (lists every candidate in deletion order, whatever is free):
+  #   sudo systemd-run --pty -p EnvironmentFile=/HDD/secrets/arr-guard.env media-cleanup --dry-run
+  systemd.services.media-cleanup = {
+    description = "Delete watched, seeded requested downloads while /HDD4TB has under 300 GB free";
+    unitConfig.RequiresMountsFor = [
+      "/HDD"
+      "/HDD4TB"
+    ];
+    environment = {
+      PYTHONUNBUFFERED = "1";
+      DONE_LIST = "${provision}/filebot/amc-exlude-list.txt"; # media-sort's, see there
+    };
+    serviceConfig = mediaSandbox // {
+      Type = "oneshot";
+      ExecStart = "${media-cleanup}/bin/media-cleanup";
+      EnvironmentFile = "/HDD/secrets/arr-guard.env";
+      DynamicUser = true;
+      SupplementaryGroups = [ "media" ]; # the library and staging dirs are media's, group-writable
+      BindPaths = [
+        "/HDD4TB/TV"
+        "/HDD4TB/Movies"
+        "${provision}/filebot/amc-exlude-list.txt" # cole:media 0664
+      ];
+      IPAddressDeny = "any";
+      # qBittorrent skips its login for the LAN subnet (this host's address), not 127.0.0.1
+      IPAddressAllow = [
+        "localhost"
+        "192.168.69.5"
+      ];
+    };
+  };
+  systemd.timers.media-cleanup = {
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnBootSec = "15min";
+      OnUnitActiveSec = "1h";
     };
   };
   systemd.timers.arr-guard = {
