@@ -61,5 +61,10 @@
       hostname = "100.81.60.108"; # tailscale
       serverAliveInterval = 60;
     };
+    "rk" = {
+      user = "cole";
+      hostname = "100.83.16.79"; # tailscale
+      serverAliveInterval = 60;
+    };
   };
 }
